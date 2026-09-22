@@ -28,7 +28,7 @@ terminal residual histories.
 This script solves the pressure-only nonlinear terminal constraint
 
     R(p) = (1 / J_T(p)) Div_X[ J_T(p) F_T(p)^(-1)
-             (u* - lambda dt/rho0 F_theta(p)^(-T) Grad_X p) ] = 0
+              (u* - lambda dt/rho0 J_theta(p) F_theta(p)^(-T) Grad_X p) ] = 0
 
 with a matrix-free Newton-Krylov method.  The production Jacobian-vector
 product is computed from the complete nonlinear residual by exact JAX JVP;
@@ -37,10 +37,11 @@ centered/forward finite differences remain available only as diagnostics.
 Therefore pressure-induced configuration changes, and the induced changes of
 F_T, F_theta, J_T, G_theta and D_T, enter the Krylov direction.
 
-This v6 variant treats the solved pressure as p^{n+theta}, not p^{n+1},
-and adds strict adaptive physical substepping: if continuation cannot reach
-lambda=1 for a proposed physical substep, the substep is rejected, the state
-is rolled back, and the substep size is reduced.  Incomplete continuation is
+The solved variable is a cofactor-action pressure coefficient; its affine-
+equivalent physical-pressure diagnostic uses the selected action time.
+Strict adaptive physical substepping rejects a proposed substep when
+continuation cannot reach lambda=1; the state is rolled back and the substep
+size is reduced. Incomplete continuation is
 never accepted unless --allow-incomplete-step is explicitly set for diagnostics.
 """
 
@@ -522,11 +523,11 @@ class PiolaPressureSolver:
 
 
     def effective_pressure_theta(self) -> float:
-        """Time level of the pressure variable p^{n+theta} for diagnostics.
+        """Comparison time for affine-equivalent physical-pressure diagnostics.
 
         This is diagnostic only.  The pressure action geometry is still controlled
-        by --placement/--theta.  For midpoint placement the pressure should be
-        compared with the analytic pressure at t_n + 0.5 dt, not t_{n+1}.
+        by --placement/--theta.  For midpoint placement the J-scaled
+        coefficient is compared at t_n + 0.5 dt, not t_{n+1}.
         """
         if self.args.pressure_time_theta >= 0.0:
             return float(self.args.pressure_time_theta)
@@ -617,12 +618,12 @@ class PiolaPressureSolver:
         return Dfull, J, cond_max
 
     def _assemble_pressure_G_sparse(self, x: np.ndarray):
-        """Pressure action F^{-T} Grad_X/rho in block velocity ordering."""
+        """Cofactor pressure action J F^{-T} Grad_X/rho in block ordering."""
         _, invF, J, cond_max = self._require_admissible_geometry(x, 'G configuration')
         Dxq = self.Dx_sp[:, self.unknown_idx_np]
         Dyq = self.Dy_sp[:, self.unknown_idx_np]
-        Gx = (diags(invF[:, 0, 0]) @ Dxq + diags(invF[:, 1, 0]) @ Dyq) / self.rho0
-        Gy = (diags(invF[:, 0, 1]) @ Dxq + diags(invF[:, 1, 1]) @ Dyq) / self.rho0
+        Gx = (diags(J * invF[:, 0, 0]) @ Dxq + diags(J * invF[:, 1, 0]) @ Dyq) / self.rho0
+        Gy = (diags(J * invF[:, 0, 1]) @ Dxq + diags(J * invF[:, 1, 1]) @ Dyq) / self.rho0
         G = vstack([Gx, Gy], format='csr')
         return G, J, cond_max
 
@@ -789,8 +790,8 @@ class PiolaPressureSolver:
                 x_theta = x_star
             else:
                 x_theta = (1.0 - theta) * x_n + theta * xT_inner
-            _, invFtheta, _ = self._sph_F(x_theta)
-            g = jnp.einsum('nba,nb->na', invFtheta, gradp_X)  # invF^T grad: g_a = invF_{b a} grad_b
+            _, invFtheta, Jtheta = self._sph_F(x_theta)
+            g = Jtheta[:, None] * jnp.einsum('nba,nb->na', invFtheta, gradp_X)
             xT_new = x_star - lam * self.args.position_correction * self.dt * self.dt / self.rho0 * g
             return xT_new
 
@@ -799,8 +800,8 @@ class PiolaPressureSolver:
             x_theta = x_star
         else:
             x_theta = (1.0 - theta) * x_n + theta * xT
-        _, invFtheta, _ = self._sph_F(x_theta)
-        g = jnp.einsum('nba,nb->na', invFtheta, gradp_X)
+        _, invFtheta, Jtheta = self._sph_F(x_theta)
+        g = Jtheta[:, None] * jnp.einsum('nba,nb->na', invFtheta, gradp_X)
         uT = u_star - lam * self.dt / self.rho0 * g
         xT = x_star - lam * self.args.position_correction * self.dt * self.dt / self.rho0 * g
         return p_full, gradp_X, g, uT, xT
@@ -1264,8 +1265,8 @@ class PiolaPressureSolver:
 
         gradX = np.column_stack([self.Dx_sp @ p_full, self.Dy_sp @ p_full])
         g = np.empty_like(gradX)
-        g[:, 0] = (invFa[:, 0, 0]*gradX[:, 0] + invFa[:, 1, 0]*gradX[:, 1]) / self.rho0
-        g[:, 1] = (invFa[:, 0, 1]*gradX[:, 0] + invFa[:, 1, 1]*gradX[:, 1]) / self.rho0
+        g[:, 0] = Ja * (invFa[:, 0, 0]*gradX[:, 0] + invFa[:, 1, 0]*gradX[:, 1]) / self.rho0
+        g[:, 1] = Ja * (invFa[:, 0, 1]*gradX[:, 0] + invFa[:, 1, 1]*gradX[:, 1]) / self.rho0
         x_check = x_star - self.args.position_correction * self.dt*self.dt * g
         geometry_hard = float(np.sqrt(np.mean((x_check-xT)**2)) / self.dx)
 
@@ -1284,6 +1285,12 @@ class PiolaPressureSolver:
         d = dict(result.diag)
         d.update({
             'branch': self.branch,
+            # For this affine case J_action is spatially constant up to MLS error.
+            # The physical-pressure diagnostic is J_action times the cofactor
+            # coefficient; the stored full p array remains the solver coefficient.
+            'p_center': float(Ja[self.center_idx] * p_full[self.center_idx]),
+            'p_center_fit': self.center_pressure_fit(xT, Ja * p_full),
+            'action_J_relative_spread': float(np.max(np.abs(Ja / Ja[self.center_idx] - 1.0))),
             'rms_D_anchor_after': float(np.sqrt(np.mean(dT*dT)+1e-30)),
             'max_D_anchor_after': float(np.max(np.abs(dT))),
             'rms_D_terminal': float(np.sqrt(np.mean(dT*dT)+1e-30)),
@@ -1388,8 +1395,9 @@ class PiolaPressureSolver:
             'pmax': float(np.max(np.abs(p_full))),
             'gmax': float(np.max(gnorm)),
             'dispmax': float(np.max(disp)),
-            'p_center': float(p_full[self.center_idx]),
-            'p_center_fit': self.center_pressure_fit(xT, p_full),
+            'p_center': float(Jg[self.center_idx] * p_full[self.center_idx]),
+            'p_center_fit': self.center_pressure_fit(xT, Jg * p_full),
+            'action_J_relative_spread': float(np.max(np.abs(Jg / Jg[self.center_idx] - 1.0))),
             'lam': 1.0,
             'lambda_reductions': 0,
             'accepted_newton': 0,
@@ -1473,6 +1481,7 @@ class PiolaPressureSolver:
         delta_K_pressure, pressure_work, pressure_work_defect = [], [], []
         wall_times = []
         center_p_fit = []
+        action_J_relative_spread = []
         substeps_saved = []
         dt_last_saved = []
         t_p_saved = []
@@ -1486,6 +1495,7 @@ class PiolaPressureSolver:
         print(f"step=00000, t=0.000000e+00, K={K:.8e}, V={V:.8e}, E={E:.8e}, Piola diagnostics: N/A")
         xs.append(x.copy()); us.append(u.copy()); ps.append(p.copy()); times.append(0.0)
         center_p.append(p[self.center_idx]); center_pref.append(reference_center_pressure(0.0, self.R, self.args.delta0, self.args.omega, self.rho0)); center_p_fit.append(self.center_pressure_fit(x, p))
+        action_J_relative_spread.append(0.0)
         rels.append(np.nan); pmaxs.append(np.nan); gmaxs.append(np.nan)
         dp_infs.append(np.nan); dp_rels.append(np.nan); dg_infs.append(np.nan); dg_rels.append(np.nan)
         anchor_rms.append(np.nan); terminal_rms.append(np.nan); terminal_max.append(np.nan)
@@ -1512,6 +1522,7 @@ class PiolaPressureSolver:
                 center_pressure=np.asarray(center_p),
                 center_pressure_fit=np.asarray(center_p_fit),
                 center_pressure_ref=np.asarray(center_pref),
+                action_J_relative_spread=np.asarray(action_J_relative_spread),
                 rel_rms=np.asarray(rels),
                 pmax=np.asarray(pmaxs),
                 gmax=np.asarray(gmaxs),
@@ -1552,6 +1563,8 @@ class PiolaPressureSolver:
                 delta0=np.array([self.args.delta0]),
                 omega=np.array([self.args.omega]),
                 pressure_time_theta=np.array([self.effective_pressure_theta()]),
+                pressure_action_form=np.array(['cofactor-J-FinvT']),
+                center_pressure_form=np.array(['affine-J-scaled-cofactor-coefficient']),
                 branch=np.array([self.branch]),
                 final_time_requested=np.array([self.args.steps*dt_nominal]),
                 R_over_dx=np.array([self.R/self.dx]),
@@ -1666,6 +1679,7 @@ class PiolaPressureSolver:
                 )
                 xs.append(x.copy()); us.append(u.copy()); ps.append(p.copy()); times.append(t_now)
                 center_p.append(d['p_center']); center_pref.append(pref); center_p_fit.append(d['p_center_fit'])
+                action_J_relative_spread.append(d['action_J_relative_spread'])
                 rels.append(d['rel_rms']); pmaxs.append(d['pmax']); gmaxs.append(d['gmax'])
                 dp_infs.append(d['dp_inf']); dp_rels.append(d['dp_rel']); dg_infs.append(d['dg_inf']); dg_rels.append(d['dg_rel'])
                 anchor_rms.append(d['rms_D_anchor_after']); terminal_rms.append(d['rms_D_terminal']); terminal_max.append(d['max_D_terminal'])
@@ -1822,7 +1836,7 @@ def main():
     else:
         raise RuntimeError(f'Unknown branch {args.branch!r}.')
     if not args.output:
-        args.output = f'sph2_{args.branch.replace("-", "_")}_Rdx50_dt0p002_T30.npz'
+        args.output = f'sph2_{args.branch.replace("-", "_")}_cofactor_Rdx50_dt0p002_T30.npz'
 
     expected_ratio = args.radius / (args.dx if args.dx > 0 else 2.0*args.radius/args.resolution)
     if abs(expected_ratio-50.0) > 1e-12:
