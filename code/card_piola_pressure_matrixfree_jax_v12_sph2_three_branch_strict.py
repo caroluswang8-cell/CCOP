@@ -1,5 +1,5 @@
 """
-Strict SPH2 three-branch configuration-assignment comparison.
+GSOP Case 2: strict SPH2 three-branch geometry comparison.
 
 The original SPH2 solver is preserved separately.  This comparison driver keeps
 its particles, accepted second-order corrected material SPH derivative,
@@ -7,7 +7,7 @@ pressure boundary space,
 external-force predictor, and pressure-corrected position update, while exposing
 exactly three configuration assignments:
 
-    ccop-midpoint       D_T^q / G_{1/2}  (reference CCOP branch),
+    ccop-midpoint       D_T^q / G_{1/2}  (GSOP midpoint, legacy CLI name),
     star-star           D_star^q / G_star (matched ISPH-like control),
     terminal-terminal   D_T^q / G_T       (endpoint-action control).
 
@@ -30,15 +30,16 @@ This script solves the pressure-only nonlinear terminal constraint
     R(p) = (1 / J_T(p)) Div_X[ J_T(p) F_T(p)^(-1)
               (u* - lambda dt/rho0 J_theta(p) F_theta(p)^(-T) Grad_X p) ] = 0
 
-with a matrix-free Newton-Krylov method.  The production Jacobian-vector
+    with a matrix-free Newton-Krylov method.  The production Jacobian-vector
 product is computed from the complete nonlinear residual by exact JAX JVP;
 centered/forward finite differences remain available only as diagnostics.
 
 Therefore pressure-induced configuration changes, and the induced changes of
 F_T, F_theta, J_T, G_theta and D_T, enter the Krylov direction.
 
-The solved variable is a cofactor-action pressure coefficient; its affine-
-equivalent physical-pressure diagnostic uses the selected action time.
+The solved pressure coefficient is the material pullback of physical pressure.
+Its affine pressure diagnostic uses the selected action time without
+an additional Jacobian rescaling.
 Strict adaptive physical substepping rejects a proposed substep when
 continuation cannot reach lambda=1; the state is rolled back and the substep
 size is reduced. Incomplete continuation is
@@ -512,7 +513,7 @@ class PiolaPressureSolver:
         if not self.beta_grid:
             self.beta_grid = [1.0, 0.5, 0.25, 0.125, 0.0]
 
-        print('=== Strict SPH2 CCOP configuration-assignment comparison ===')
+        print('=== GSOP Case 2: strict SPH2 geometry comparison ===')
         print('JAX devices:', jax.devices())
         print('default backend:', jax.default_backend())
         print(f'N={self.N}, unknown={self.n_unknown}, free={len(self.free_idx_np)}')
@@ -523,10 +524,10 @@ class PiolaPressureSolver:
 
 
     def effective_pressure_theta(self) -> float:
-        """Comparison time for affine-equivalent physical-pressure diagnostics.
+        """Comparison time for affine physical-pressure diagnostics.
 
         This is diagnostic only.  The pressure action geometry is still controlled
-        by --placement/--theta.  For midpoint placement the J-scaled
+        by --placement/--theta.  For midpoint placement the pressure
         coefficient is compared at t_n + 0.5 dt, not t_{n+1}.
         """
         if self.args.pressure_time_theta >= 0.0:
@@ -1285,11 +1286,10 @@ class PiolaPressureSolver:
         d = dict(result.diag)
         d.update({
             'branch': self.branch,
-            # For this affine case J_action is spatially constant up to MLS error.
-            # The physical-pressure diagnostic is J_action times the cofactor
-            # coefficient; the stored full p array remains the solver coefficient.
-            'p_center': float(Ja[self.center_idx] * p_full[self.center_idx]),
-            'p_center_fit': self.center_pressure_fit(xT, Ja * p_full),
+            # The cofactor factor belongs to the action, not to the pressure
+            # coefficient: p_full is the pulled-back physical pressure.
+            'p_center': float(p_full[self.center_idx]),
+            'p_center_fit': self.center_pressure_fit(xT, p_full),
             'action_J_relative_spread': float(np.max(np.abs(Ja / Ja[self.center_idx] - 1.0))),
             'rms_D_anchor_after': float(np.sqrt(np.mean(dT*dT)+1e-30)),
             'max_D_anchor_after': float(np.max(np.abs(dT))),
@@ -1395,8 +1395,8 @@ class PiolaPressureSolver:
             'pmax': float(np.max(np.abs(p_full))),
             'gmax': float(np.max(gnorm)),
             'dispmax': float(np.max(disp)),
-            'p_center': float(Jg[self.center_idx] * p_full[self.center_idx]),
-            'p_center_fit': self.center_pressure_fit(xT, Jg * p_full),
+            'p_center': float(p_full[self.center_idx]),
+            'p_center_fit': self.center_pressure_fit(xT, p_full),
             'action_J_relative_spread': float(np.max(np.abs(Jg / Jg[self.center_idx] - 1.0))),
             'lam': 1.0,
             'lambda_reductions': 0,
@@ -1564,7 +1564,7 @@ class PiolaPressureSolver:
                 omega=np.array([self.args.omega]),
                 pressure_time_theta=np.array([self.effective_pressure_theta()]),
                 pressure_action_form=np.array(['cofactor-J-FinvT']),
-                center_pressure_form=np.array(['affine-J-scaled-cofactor-coefficient']),
+                center_pressure_form=np.array(['physical-pressure-pullback-raw-coefficient']),
                 branch=np.array([self.branch]),
                 final_time_requested=np.array([self.args.steps*dt_nominal]),
                 R_over_dx=np.array([self.R/self.dx]),

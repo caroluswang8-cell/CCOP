@@ -1,20 +1,18 @@
-# Strict SPH2 configuration-assignment comparison
+# GSOP Case 2 — strict SPH2 comparison
 
 The driver `card_piola_pressure_matrixfree_jax_v12_sph2_three_branch_strict.py`
 preserves the accepted corrected second-order material SPH discretization and
 adds only two matched
-controls around the reference CCOP midpoint branch:
+controls around the reference GSOP midpoint branch:
 
 All three branches now use the cofactor pressure action
 $G_\alpha p=J_\alpha F_\alpha^{-T}\nabla_Xp/\rho_0$.
 The star--star matrix, nonlinear JAX residual/JVP, and final raw-J rebuild
-use the same convention. The pressure array stores the cofactor-action
-coefficient; do not combine it with physical-pressure archives from the
-previous implementation without an explicit conversion.
-For this affine benchmark only, the archived centre-pressure diagnostics
-multiply that coefficient by the action Jacobian. The NPZ also records
-`action_J_relative_spread` so the assumed spatial uniformity of $J_\alpha$
-can be checked rather than inferred.
+use the same convention. The pressure array stores the material pullback of
+physical pressure. For these cofactor runs, `center_pressure` is the direct
+coefficient at the center particle, with no additional Jacobian scaling.
+`center_pressure_fit` is a separate quadratic-fit diagnostic. The NPZ records
+`action_J_relative_spread` as a geometry diagnostic.
 
 | branch | pressure-test target | pressure action |
 |---|---:|---:|
@@ -77,8 +75,9 @@ LU and rejects singular or pivot-defective systems without a shift.
 The NPZ history distinguishes:
 
 - `pressure_action_form`: `cofactor-J-FinvT`, to prevent mixing conventions;
-- `center_pressure_form` and `action_J_relative_spread`: the affine-only
-  physical-pressure conversion and its uniform-J quality check;
+- `center_pressure_form`: `physical-pressure-pullback-raw-coefficient`;
+- `center_pressure`: direct center-particle value; `center_pressure_fit`: separate fit;
+- `action_J_relative_spread`: relative spatial variation of the action Jacobian;
 
 - `rms_D_anchor_after`: closure of the branch's own pressure-test target;
 - `rms_D_terminal`: the common rebuilt terminal diagnostic;

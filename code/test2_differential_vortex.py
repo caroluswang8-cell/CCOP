@@ -1,10 +1,12 @@
-"""Test 2: analytic differential vortex under nonaffine material shear.
+"""GSOP Case 3: analytic differential vortex under nonaffine material shear.
+
+The legacy module name and 2A/2B/2C output keys are retained for compatibility.
 
 The validation is deliberately separated into
 
     2A prescribed-map spatial audit,
     2B exact-increment recursive transport audit,
-    2C full production CCOP evolution.
+    2C full production GSOP evolution.
 
 The pressure coefficients are the interior nodal values of a general
 homogeneous-Dirichlet space.  The production constraint consists of the

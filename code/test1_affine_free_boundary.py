@@ -1,4 +1,4 @@
-"""Structural Test 1: force-free affine incompressible liquid in vacuum.
+"""GSOP Case 1: force-free affine incompressible liquid in vacuum.
 
 This driver is deliberately independent of the earlier periodic TGV and
 rotating-square reports.  It uses a general nodal homogeneous-Dirichlet
@@ -1820,6 +1820,7 @@ def run_multistep_case(
     dt: float,
     theta: float,
     final_time: float = FINAL_TIME,
+    step_callback=None,
 ) -> dict[str, Any]:
     disc = build_discretization(layers)
     steps = int(round(final_time / dt))
@@ -1859,6 +1860,8 @@ def run_multistep_case(
             current_volume,
             anchor="T",
         )
+        if step_callback is not None:
+            step_callback(case)
         if not case["passed"]:
             return {
                 "passed": False,

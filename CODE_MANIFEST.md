@@ -1,16 +1,25 @@
-# Manuscript-to-code map
+# GSOP computational source map
 
-| Manuscript evidence | Primary driver | Regression gate | Archived compact output |
+Project: **Geometry-Separated Oblique Projection for Lagrangian Incompressible Flow**.
+
+| Case | Entry point | Numerical implementation | Regression tests |
 |---|---|---|---|
-| Case 1: affine anchor/action separation | `code/test1_affine_free_boundary.py` | `code/test_test1_affine_free_boundary.py` | `results/test1_affine_free_boundary/` |
-| Case 2: long-time CCOP vs star--star ISPH | `code/card_piola_pressure_matrixfree_jax_v12_sph2_three_branch_strict.py` and MLS2 counterpart | strict in-driver acceptance checks | `fig_case2_long_time_axes_pressure_energy.pdf` |
-| Case 3A--C: differential vortex | `code/test2_differential_vortex.py` | `code/test_test2_differential_vortex.py` | `results/test2_differential_vortex/` |
-| Constant-field consistency | `code/constant_translation_audit.py` | direct residual and convergence checks | `results/test2_differential_vortex/constant_translation_audit.json` |
+| 1: affine mechanism and trajectories | `code/run_case1.py` | `test1_affine_free_boundary.py`, `case1_coupled_projector_audit.py` | `test_test1_affine_free_boundary.py`, `test_case1_coupled_projectors.py` |
+| 2: matched long-time comparison | `code/run_case2.py` | `card_piola_pressure_matrixfree_jax_v12_sph2_three_branch_strict.py`, MLS2 counterpart | `test_case2_cofactor_action.py` |
+| 3: nonaffine differential vortex | `code/run_case3.py` | `test2_differential_vortex.py` | `test_test2_differential_vortex.py` |
 
-`code/ccop_time_integrators.py` contains only the conservative
-implicit-midpoint predictor shared by the nonaffine driver.  It is separated
-from unrelated legacy experiments so the published dependency graph remains
-self-contained.
+Shared modules:
 
-`code/check_tex_static.py` is the manuscript integrity gate used by the GitHub
-workflow to verify labels, citations, environments, and figure paths.
+- `gmls_material.py`: fixed material GMLS derivatives.
+- `material_clouds.py`: disk particles, material boundary labels, and polygon area.
+- `ccop_time_integrators.py`: conservative implicit-midpoint force predictor.
+- `constant_translation_audit.py`: additional prescribed-map consistency check.
+- `test_run_entrypoints.py`: standalone entry-point and source-only checks.
+
+Case 2's strict SPH2/MLS2 drivers are self-contained. Their sparse pressure
+action, JAX residual, and hard rebuild all contain the action Jacobian.
+The `ccop-midpoint` legacy identifier maps to GSOP midpoint; module and output
+field names are retained so existing callers remain valid.
+
+Generated data, figures, manuscripts, and local revision archives are ignored.
+The entry points regenerate numerical outputs without reading those archives.
