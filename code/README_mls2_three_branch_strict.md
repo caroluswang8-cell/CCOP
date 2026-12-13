@@ -76,6 +76,9 @@ The NPZ history distinguishes:
 - `pressure_action_form`: `cofactor-J-FinvT`, to prevent mixing conventions;
 - `center_pressure_form`: `physical-pressure-pullback-raw-coefficient`;
 - `center_pressure`: direct center-particle value; `center_pressure_fit`: separate fit;
+- `center_pressure_diagnostic`: `direct-material-center-particle`;
+- `pressure_solved`: false only for the initial unsolved pressure placeholder;
+- `J_action_center`: raw action Jacobian at the same center label and pressure output;
 - `action_J_relative_spread`: relative spatial variation of the action Jacobian;
 
 - `rms_D_anchor_after`: closure of the branch's own pressure-test target;

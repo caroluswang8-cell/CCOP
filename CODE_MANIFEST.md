@@ -10,6 +10,14 @@ Project: **Geometry-Separated Oblique Projection for Lagrangian Incompressible F
 
 Shared modules:
 
+- `case1_configuration.py`: single current fixed-cloud/four-time-step matrix.
+- `analyze_case1_temporal.py`: signed work and paired-projector temporal tables
+  from current results, without refitting solver-floor residuals.
+- `extract_case2_center_pressure.py`: direct center-particle pressure, with an
+  explicit legacy affine conversion path and double-conversion protection.
+- `test_current_case_diagnostics.py`: current matrix, direct-entry routing,
+  direct-vs-fit pressure separation, convention and frame-alignment checks.
+
 - `gmls_material.py`: fixed material GMLS derivatives.
 - `material_clouds.py`: disk particles, material boundary labels, and polygon area.
 - `ccop_time_integrators.py`: conservative implicit-midpoint force predictor.

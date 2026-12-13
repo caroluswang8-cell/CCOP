@@ -11,6 +11,10 @@
 # Explicit source allowlist prevents local plot/manuscript utilities entering a push.
 /code/*
 !/code/run_case1.py
+!/code/case1_configuration.py
+!/code/analyze_case1_temporal.py
+!/code/extract_case2_center_pressure.py
+!/code/test_current_case_diagnostics.py
 !/code/run_case2.py
 !/code/run_case3.py
 !/code/test1_affine_free_boundary.py

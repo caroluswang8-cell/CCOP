@@ -84,6 +84,13 @@ def test_case2_two_step_smoke_and_direct_center_pressure(method, branch, tmp_pat
         assert data["times"][-1] == pytest.approx(0.004)
         center = np.argmin(np.linalg.norm(data["x"][0], axis=1))
         np.testing.assert_array_equal(data["center_pressure"], data["p"][:, center])
+        assert data["center_pressure_diagnostic"].item() == "direct-material-center-particle"
+        assert data["pressure_solved"].tolist() == [False, True, True]
+        assert data["J_action_center"].shape == data["pressure_times"].shape
+        assert np.min(data["J_action_center"]) > 0
+        from extract_case2_center_pressure import extract
+        extracted = extract(archive)
+        np.testing.assert_array_equal([r["center_pressure"] for r in extracted[1:]], data["p"][1:, center])
         assert np.max(data["rms_D_anchor_after"][1:]) < 1e-10
         assert np.min(data["min_J_action"]) > 0
         assert np.min(data["min_J_terminal"]) > 0

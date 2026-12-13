@@ -53,6 +53,7 @@ Jacobians, rather than testing only the identity geometry.
 
 ```powershell
 python code/run_case1.py --experiment all
+python code/analyze_case1_temporal.py outputs/case1/case1_results.json
 ```
 
 Defaults are `h=1/18` (`--layers 18`) and
@@ -69,6 +70,17 @@ Choose one with `--experiment geometry`, for example. No archived results are
 required. JSON and CSV are written under `outputs/case1/`; partial results are
 saved if a gate fails. Dense projector diagnostics are deliberately more
 expensive than a pressure solve.
+
+The matrix is defined once in `code/case1_configuration.py`. Geometry scans,
+exact-start tests and multistep trajectories share the four time steps, but
+answer different questions. The multistep runs take 25, 50, 100 and 200 steps
+per geometry to reach `T=0.5` (750 accepted steps across both geometries).
+Running `test1_affine_free_boundary.py` directly in PyCharm now launches this
+same current experiment; the historical spatial-validation driver requires
+the explicit `--legacy-validation` flag. Its old figures are not the current
+Case 1 figures. The analysis command reports signed work samples, projector
+distance and angle rates; it does not fit a rate to solver-floor closure or
+identical endpoint projectors. At least three levels are required for a fit.
 
 ## Case 2 — cofactor action in both matched branches
 
@@ -95,6 +107,37 @@ For newly computed cofactor runs, `p` is the solved pressure coefficient
 **direct value at the center particle**, without multiplying or dividing by
 `J_alpha`. `center_pressure_fit` is a separate quadratic-fit diagnostic.
 The archive explicitly records `pressure_action_form` and `center_pressure_form`.
+It also saves `J_action_center` at the action geometry of each pressure output,
+and `pressure_solved` distinguishes the initial placeholder from solved values.
+
+### Direct center-particle pressure (no quadratic fit)
+
+```powershell
+python code/extract_case2_center_pressure.py outputs/case2/sph2_star_star_dt0p002.npz outputs/case2/sph2_gsop_midpoint_dt0p002.npz --output outputs/case2/center_pressure.csv
+```
+
+The extractor reads `p[:, center_idx]`, verifies that the label is the actual
+origin particle, and uses `pressure_times`, not end-of-step output times.
+The comparator label is **Matched star-star**. `center_pressure_fit` remains
+an optional archived diagnostic and is never a fallback for this extraction.
+
+For previously generated **native-gradient affine** archives, the established
+coefficient conversion is `p_c = pi_c / J_action,c`. Select it explicitly and
+supply the previously audited, frame-aligned Jacobian CSV if the archive lacks
+`J_action_center`:
+
+```powershell
+python code/extract_case2_center_pressure.py old_run.npz --convention legacy-native-affine --jacobian-csv case2_center_pressure_source.csv --output outputs/case2/legacy_center_pressure.csv
+```
+
+The CSV must contain `source_archive`, `pressure_time`, and `J_action_center`.
+No fit, frame interpolation, or Jacobian reconstruction from sparsely saved
+positions is performed. Unknown archive conventions require an explicit
+selection; cofactor-labelled archives cannot use the legacy division. New
+cofactor results **must not be divided by J again**. The legacy conversion is
+restricted to affine, spatially uniform Jacobians, not a general nonaffine
+pressure transformation. The extractor writes a new CSV and never rewrites
+the input NPZ.
 
 Details: [SPH2](code/README_sph2_three_branch_strict.md) and
 [MLS2](code/README_mls2_three_branch_strict.md).

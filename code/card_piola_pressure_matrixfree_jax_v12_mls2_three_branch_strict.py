@@ -1288,6 +1288,7 @@ class PiolaPressureSolver:
             'p_center': float(p_full[self.center_idx]),
             'p_center_fit': self.center_pressure_fit(xT, p_full),
             'action_J_relative_spread': float(np.max(np.abs(Ja / Ja[self.center_idx] - 1.0))),
+            'J_action_center': float(Ja[self.center_idx]),
             'rms_D_anchor_after': float(np.sqrt(np.mean(dT*dT)+1e-30)),
             'max_D_anchor_after': float(np.max(np.abs(dT))),
             'rms_D_terminal': float(np.sqrt(np.mean(dT*dT)+1e-30)),
@@ -1395,6 +1396,7 @@ class PiolaPressureSolver:
             'p_center': float(p_full[self.center_idx]),
             'p_center_fit': self.center_pressure_fit(xT, p_full),
             'action_J_relative_spread': float(np.max(np.abs(Jg / Jg[self.center_idx] - 1.0))),
+            'J_action_center': float(Jg[self.center_idx]),
             'lam': 1.0,
             'lambda_reductions': 0,
             'accepted_newton': 0,
@@ -1479,6 +1481,7 @@ class PiolaPressureSolver:
         wall_times = []
         center_p_fit = []
         action_J_relative_spread = []
+        action_J_center = []
         substeps_saved = []
         dt_last_saved = []
         t_p_saved = []
@@ -1493,6 +1496,7 @@ class PiolaPressureSolver:
         xs.append(x.copy()); us.append(u.copy()); ps.append(p.copy()); times.append(0.0)
         center_p.append(p[self.center_idx]); center_pref.append(reference_center_pressure(0.0, self.R, self.args.delta0, self.args.omega, self.rho0)); center_p_fit.append(self.center_pressure_fit(x, p))
         action_J_relative_spread.append(0.0)
+        action_J_center.append(1.0)
         rels.append(np.nan); pmaxs.append(np.nan); gmaxs.append(np.nan)
         dp_infs.append(np.nan); dp_rels.append(np.nan); dg_infs.append(np.nan); dg_rels.append(np.nan)
         anchor_rms.append(np.nan); terminal_rms.append(np.nan); terminal_max.append(np.nan)
@@ -1519,6 +1523,8 @@ class PiolaPressureSolver:
                 center_pressure=np.asarray(center_p),
                 center_pressure_fit=np.asarray(center_p_fit),
                 center_pressure_ref=np.asarray(center_pref),
+                J_action_center=np.asarray(action_J_center),
+                pressure_solved=np.asarray([False] + [True] * (len(times) - 1)),
                 action_J_relative_spread=np.asarray(action_J_relative_spread),
                 rel_rms=np.asarray(rels),
                 pmax=np.asarray(pmaxs),
@@ -1562,6 +1568,7 @@ class PiolaPressureSolver:
                 pressure_time_theta=np.array([self.effective_pressure_theta()]),
                 pressure_action_form=np.array(['cofactor-J-FinvT']),
                 center_pressure_form=np.array(['physical-pressure-pullback-raw-coefficient']),
+                center_pressure_diagnostic=np.array(['direct-material-center-particle']),
                 branch=np.array([self.branch]),
                 final_time_requested=np.array([self.args.steps*dt_nominal]),
                 R_over_dx=np.array([self.R/self.dx]),
@@ -1677,6 +1684,7 @@ class PiolaPressureSolver:
                 xs.append(x.copy()); us.append(u.copy()); ps.append(p.copy()); times.append(t_now)
                 center_p.append(d['p_center']); center_pref.append(pref); center_p_fit.append(d['p_center_fit'])
                 action_J_relative_spread.append(d['action_J_relative_spread'])
+                action_J_center.append(d['J_action_center'])
                 rels.append(d['rel_rms']); pmaxs.append(d['pmax']); gmaxs.append(d['gmax'])
                 dp_infs.append(d['dp_inf']); dp_rels.append(d['dp_rel']); dg_infs.append(d['dg_inf']); dg_rels.append(d['dg_rel'])
                 anchor_rms.append(d['rms_D_anchor_after']); terminal_rms.append(d['rms_D_terminal']); terminal_max.append(d['max_D_terminal'])

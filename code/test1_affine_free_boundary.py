@@ -39,6 +39,9 @@ import matplotlib.pyplot as plt
 
 from gmls_material import MaterialGMLS, _monomial_matrix, _wendland_c2
 from material_clouds import ordered_polygon_area, ring_disk_material_cloud
+from case1_configuration import (DTS as COMMON_DTS, THETAS as THETA_VALUES,
+                                 FINAL_TIME, MULTISTEP_THETAS, STAGE_START_TIME,
+                                 LAYERS as STAGE_LAYERS)
 
 
 ROOT = Path(__file__).resolve().parent
@@ -55,16 +58,11 @@ GAMMA = 0.5
 DEGREE = 2
 INDEPENDENT_DEGREE = 3
 LAYERS = (12, 18, 24, 30)
-ANCHOR_DTS = (0.04, 0.02, 0.01, 0.005)
-THETA_VALUES = tuple(float(value) for value in np.linspace(0.0, 1.0, 21))
+ANCHOR_DTS = COMMON_DTS
 SWEEP_DT = 0.02
-FINAL_TIME = 0.5
-MULTISTEP_DTS = (1.0 / 40.0, 1.0 / 80.0, 1.0 / 160.0, 1.0 / 320.0)
-MULTISTEP_THETAS = (0.5, 1.0)
-STAGE_START_TIME = 0.2
-STAGE_DTS = (0.02, 0.01, 0.005, 0.0025)
+MULTISTEP_DTS = COMMON_DTS
+STAGE_DTS = COMMON_DTS
 STAGE_THETAS = (0.0, 0.5, 1.0)
-STAGE_LAYERS = 18
 GEOMETRY_RMS_TOL = 1.0e-12
 GEOMETRY_MAX_TOL = 1.0e-11
 TERMINAL_RMS_TOL = 2.0e-10
@@ -3031,6 +3029,16 @@ def write_outputs(results: dict[str, Any]) -> None:
 
 
 def main() -> None:
+    # Direct PyCharm Run uses the current fixed-cloud/common-dt experiment.
+    # Historical spatial scans and frozen-reference figures require an opt-in.
+    import sys
+    if "--legacy-validation" not in sys.argv:
+        if __name__ == "__main__":
+            sys.modules.setdefault("test1_affine_free_boundary", sys.modules[__name__])
+        from run_case1 import main as current_main
+        current_main()
+        return
+    sys.argv.remove("--legacy-validation")
     parser = argparse.ArgumentParser()
     parser.add_argument("--quick", action="store_true")
     parser.add_argument("--output", type=Path, default=DEFAULT_JSON)

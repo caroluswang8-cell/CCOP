@@ -18,8 +18,9 @@ from threadpoolctl import threadpool_limits
 
 import test1_affine_free_boundary as solver
 from case1_coupled_projector_audit import paired_projectors
+from case1_configuration import (DTS, LAYERS, FINAL_TIME, STAGE_START_TIME,
+                                 THETAS, MULTISTEP_THETAS)
 
-DTS = (0.02, 0.01, 0.005, 0.0025)
 DEFAULT_OUTPUT = Path(__file__).resolve().parents[1] / "outputs" / "case1"
 
 
@@ -49,22 +50,29 @@ def save(output, result):
             writer.writerows(rows)
 
 
-def run(layers=18, dts=DTS, experiment="all", final_time=0.5,
-        stage_start_time=0.2, output=DEFAULT_OUTPUT):
+def run(layers=LAYERS, dts=DTS, experiment="all", final_time=FINAL_TIME,
+        stage_start_time=STAGE_START_TIME, output=DEFAULT_OUTPUT):
     if layers < 4 or not dts or any(dt <= 0 or not np.isfinite(dt) for dt in dts):
         raise ValueError("Use layers >= 4 and finite positive time steps")
+    if not np.isfinite(stage_start_time) or stage_start_time < 0:
+        raise ValueError("Stage start time must be finite and nonnegative")
+    if experiment not in ("all", "geometry", "anchors", "exact-start", "multistep"):
+        raise ValueError("Unknown Case 1 experiment")
     if len(set(dts)) != len(dts):
         raise ValueError("Time steps must be distinct")
     if experiment in ("all", "exact-start") and len(dts) < 2:
         raise ValueError("The exact-start rate gate requires at least two time steps")
     if experiment in ("all", "multistep") and (
-        final_time <= 0 or any(abs(final_time / dt - round(final_time / dt)) > 1e-9 for dt in dts)
+        not np.isfinite(final_time) or final_time <= 0 or any(abs(final_time / dt - round(final_time / dt)) > 1e-9 for dt in dts)
     ):
         raise ValueError("Final time must be a positive integer multiple of every time step")
     result = {"project": "GSOP", "case": 1, "status": "running",
               "configuration": {"layers": layers, "h": 1 / layers, "dts": dts,
                                 "experiment": experiment, "final_time": final_time,
                                 "stage_start_time": stage_start_time,
+                                "theta_sweep": THETAS,
+                                "multistep_thetas": MULTISTEP_THETAS,
+                                "projector_reference": "same end-of-step geometry for each coupled solution",
                                 "seed": solver.DETERMINISTIC_SEED},
               "geometry": [], "anchors": [], "roots": [],
               "exact_start": None, "multistep": []}
@@ -88,7 +96,7 @@ def run(layers=18, dts=DTS, experiment="all", final_time=0.5,
         if experiment in ("all", "geometry"):
             for dt in dts:
                 sweep = []
-                for theta in solver.THETA_VALUES:
+                for theta in THETAS:
                     case = step(dt, theta)
                     diagnostic, projector, _ = paired_projectors(
                         case["D_q_terminal"], case["G_theta"], case["G_terminal"],
@@ -124,7 +132,7 @@ def run(layers=18, dts=DTS, experiment="all", final_time=0.5,
                 raise RuntimeError("Exact-start action-stage gate failed")
         if experiment in ("all", "multistep"):
             for dt in dts:
-                for theta in (0.5, 1.0):
+                for theta in MULTISTEP_THETAS:
                     histories = []
                     case = solver.run_multistep_case(
                         layers, dt, theta, final_time=final_time,
@@ -148,10 +156,10 @@ def run(layers=18, dts=DTS, experiment="all", final_time=0.5,
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--experiment", choices=("all", "geometry", "anchors", "exact-start", "multistep"), default="all")
-    parser.add_argument("--layers", type=int, default=18)
+    parser.add_argument("--layers", type=int, default=LAYERS)
     parser.add_argument("--dts", type=float, nargs="+", default=DTS)
-    parser.add_argument("--final-time", type=float, default=0.5)
-    parser.add_argument("--stage-start-time", type=float, default=0.2)
+    parser.add_argument("--final-time", type=float, default=FINAL_TIME)
+    parser.add_argument("--stage-start-time", type=float, default=STAGE_START_TIME)
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
     args = parser.parse_args()
     with threadpool_limits(limits=1):
